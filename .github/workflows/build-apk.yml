@@ -16,10 +16,29 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Preparar git y licencia SDK
+      - name: Preparar entorno, licencia SDK y build-tools
         run: |
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory '*'
           grep -q "android.accept_sdk_license" buildozer.spec || sed -i 's/^\[app\]/[app]\nandroid.accept_sdk_license = True/' buildozer.spec
+          python3 - <<'PY'
+          import pathlib, buildozer
+          pkg_dir = pathlib.Path(buildozer.__file__).parent
+          for py_file in pkg_dir.rglob("*.py"):
+              text = py_file.read_text()
+              if "33.0.1" in text:
+                  py_file.write_text(text.replace("33.0.1", "33.0.2"))
+          android_py = pkg_dir / "targets" / "android.py"
+          text = android_py.read_text()
+          target = "if not os.path.exists(join(self.android_sdk_dir, 'build-tools', build_tools_version)):"
+          if target in text:
+              lines = []
+              for line in text.splitlines():
+                  if target in line:
+                      indent = line[:len(line) - len(line.lstrip())]
+                      lines.append(f"{indent}if build_tools_version == '33.0.1': build_tools_version = '33.0.2'")
+                  lines.append(line)
+              android_py.write_text("\n".join(lines) + "\n")
+          PY
 
       - name: Compilar APK con Buildozer
         run: yes | buildozer android debug
