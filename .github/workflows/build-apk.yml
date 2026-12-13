@@ -8,19 +8,24 @@ on:
 jobs:
   build-apk:
     runs-on: ubuntu-22.04
+    container:
+      image: kivy/buildozer:latest
+      options: --user root
+
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
+      - name: Preparar git y licencia SDK
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          grep -q "android.accept_sdk_license" buildozer.spec || sed -i 's/^\[app\]/[app]\nandroid.accept_sdk_license = True/' buildozer.spec
+
       - name: Compilar APK con Buildozer
-        uses: ArtemSBulgakov/buildozer-action@v1
-        id: buildozer
-        with:
-          workdir: .
-          buildozer_version: stable
+        run: yes | buildozer android debug
 
       - name: Subir archivo APK listo para descargar
         uses: actions/upload-artifact@v4
         with:
           name: sonora-android-apk
-          path: ${{ steps.buildozer.outputs.filename }}
+          path: bin/*.apk
